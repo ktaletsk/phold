@@ -433,12 +433,15 @@ def _(
 
 
     def phold_db_ready() -> bool:
-        """True when the phold Foldseek database and the ProstT5 model are present."""
+        """True when the phold Foldseek database and the ProstT5 model are
+        present. Accepts both HuggingFace cache layouts (shared top-level
+        blobs or model-local blobs)."""
+        prostt5 = phold_db / "models--Rostlab--ProstT5_fp16"
         return (
             (phold_db / "all_phold_structures.lookup").is_file()
             and (phold_db / "phold_annots.tsv").is_file()
-            and (phold_db / "models--Rostlab--ProstT5_fp16" / "snapshots").is_dir()
-            and (phold_db / "blobs").is_dir()
+            and (prostt5 / "snapshots").is_dir()
+            and ((phold_db / "blobs").is_dir() or any((prostt5 / "blobs").glob("*")))
         )
 
 

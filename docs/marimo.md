@@ -72,3 +72,94 @@ To try development code from this repository inside the same sandbox, replace
 the `phold` entry in the notebook's `[tool.pixi.dependencies]` with a source
 install (e.g. via the marimo Packages panel or
 `pixi add --script --pypi <spec>`).
+
+## GPU variant: run on CoreWeave Sandboxes (NVIDIA)
+
+`run_pharokka_and_phold_and_phynteny_marimo_gpu.py` is the GPU variant: it
+adds conda-forge's `pytorch-gpu` metapackage (a CUDA-enabled PyTorch build) to
+the same pixi manifest, defaults its *Foldseek GPU* switch on (`phold install
+--foldseek_gpu` builds the GPU-padded Foldseek index, `phold run --foldseek_gpu`
+runs the GPU prefilter), and adds a GPU-detection cell. It expects a Linux host
+with an NVIDIA driver — for example a [CoreWeave GPU sandbox](https://docs.coreweave.com/products/sandboxes/gpu-sandboxes).
+
+Everything needed to reproduce a GPU run:
+
+1. Install the Python client and authenticate:
+
+   ```bash
+   pip install 'cwsandbox>=1.14.2'
+   export WANDB_API_KEY=<forge key>       # or CWSANDBOX_API_KEY for a CoreWeave token
+   ```
+
+2. Create a GPU sandbox with a public HTTPS endpoint, a scratch volume, upload
+   the notebook and pixi, and start marimo (see `sandbox_auth.py`-style auth):
+
+   ```python
+   from cwsandbox import (AuthStrategy, Endpoint, EndpointAuth, EndpointKind,
+                          ResourceOptions, Sandbox, ScratchVolumeOptions,
+                          Service, ServiceVisibility)
+
+   sandbox = Sandbox.run(
+       "sleep", "infinity",
+       container_image="ubuntu:24.04",
+       auth=AuthStrategy.WANDB,
+       resources=ResourceOptions(
+           requests={"cpu": "8", "memory": "32Gi"},
+           limits={"cpu": "8", "memory": "32Gi"},
+           gpu={"count": 1},          # >=1 NVIDIA GPU with a CUDA >= 12.9 driver
+       ),
+       volumes=[ScratchVolumeOptions(name="work", mount_path="/work", size="50Gi")],
+       services=[Service(port=8080, name="marimo",
+                         visibility=ServiceVisibility.PUBLIC,
+                         endpoint=Endpoint(kind=EndpointKind.HTTPS, auth=EndpointAuth.OPEN))],
+       max_lifetime_seconds=14400,
+   )
+   ```
+
+   Inside the sandbox (`sandbox.exec`): `apt-get install -y curl`, install
+   [pixi](https://pixi.sh), upload the GPU notebook to `/work`, then start:
+
+   ```bash
+   pixi exec marimo edit --sandbox=pixi --host 0.0.0.0 --port 8080 --headless \
+     --token --token-password <SECRET> \
+     --allow-origins 'https://<sandbox-public-host>' \
+     run_pharokka_and_phold_and_phynteny_marimo_gpu.py
+   ```
+
+   Open the printed public URL with `/?access_token=<SECRET>`.
+
+Notes learned from a full GPU reproduction (RTX PRO 6000 Blackwell, 96 GB):
+
+- **Do not declare `platforms` in the notebook's `[tool.pixi.workspace]`.**
+  A declared platform makes pixi's script-mode solve skip host virtual
+  packages, so `__cuda` is never detected and no CUDA PyTorch build is
+  installable. Without the declaration pixi resolves for the host and CUDA
+  works.
+- marimo flags: `--token --token-password <VALUE>` (a bare `--token` only
+  *generates* one), and `--allow-origins` must include the public HTTPS origin
+  or the browser's WebSocket is rejected.
+- The platform HTTPS proxy applies a short (~15 s) server-side request
+  timeout, so long-running cells stop streaming to SDK-driven connections;
+  results are unaffected when the notebook is used from a browser.
+- Zenodo may rate-limit (HTTP 403) the sandbox IP after large database
+  downloads; the databases are also resumable/re-routeable via the notebook's
+  sentinel-based checks.
+
+End-to-end timings on the example phage lambda genome (88 CDS) — Apple
+Silicon CPU (8 threads) vs a CoreWeave GPU sandbox (1× RTX PRO 6000
+Blackwell, 8 vCPU):
+
+| Stage | MacBook (CPU) | CoreWeave (GPU) |
+| --- | --- | --- |
+| Pharokka (`--fast`) | 19 s | 27 s |
+| Phold (ProstT5 + Foldseek) | 36 s | 206 s (`Using device: cuda:0`, Foldseek `--gpu 1`) |
+| Phynteny | 91 s | 17 s |
+
+A single tiny genome is the GPU's worst case: ProstT5 on 88 short proteins
+leaves the GPU idle between kernel launches while PyTorch pays fixed
+GPU/initialisation overhead, so CPU inference is faster at this scale. The
+GPU pipeline is built for large inputs (hundreds of phages, metagenomes),
+where the batched ProstT5 forward passes and the Foldseek GPU prefilter
+against the 1.36M-structure database pay off. The reference databases and
+settings are identical on both.
+

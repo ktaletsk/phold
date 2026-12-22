@@ -78,6 +78,8 @@ pixi exec marimo edit --sandbox=pixi run_pharokka_and_phold_and_phynteny_marimo.
 
 No GPU is required (ProstT5 and Foldseek run on CPU), the reference databases are downloaded with a button on first use, and an example phage genome is fetched so it runs out of the box. See the [marimo + pixi documentation page](docs/marimo.md) for details.
 
+For NVIDIA GPUs (e.g. CoreWeave GPU sandboxes), a GPU variant with CUDA PyTorch and Foldseek-GPU is provided: [`run_pharokka_and_phold_and_phynteny_marimo_gpu.py`](run_pharokka_and_phold_and_phynteny_marimo_gpu.py) — see the same [docs page](docs/marimo.md) for the CoreWeave walkthrough.
+
 # Phold plot Wasm App
 
 * We recommending running the web app to generate `phold plot` genomic maps using WebAssembly (Wasm) in your broswer  - no data ever leaves your machine!
