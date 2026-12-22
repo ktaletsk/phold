@@ -194,7 +194,7 @@ def _(
 
 @app.cell
 def _(mo):
-    download_button = mo.ui.run_button(label="Download databases", kind="primary")
+    download_button = mo.ui.run_button(label="Download databases", kind="info")
     download_button
     return (download_button,)
 
@@ -227,7 +227,7 @@ def _(mo):
     meta = mo.ui.switch(value=False, label="Metagenome mode (-m), for multiple phages")
     meta_hmm = mo.ui.switch(value=False, label="Meta HMM (--meta_hmm)")
     force_pharokka = mo.ui.switch(value=True, label="Force overwrite (-f)")
-    pharokka_button = mo.ui.run_button(label="Run Pharokka", kind="primary")
+    pharokka_button = mo.ui.run_button(label="Run Pharokka", kind="info")
     mo.vstack(
         [
             mo.md("### 2 · Pharokka"),
@@ -302,7 +302,7 @@ def _(mo):
         label="Separate (--separate), outputs one GenBank file per phage",
     )
     force_phold = mo.ui.switch(value=True, label="Force overwrite (-f)")
-    phold_button = mo.ui.run_button(label="Run Phold", kind="primary")
+    phold_button = mo.ui.run_button(label="Run Phold", kind="info")
     mo.vstack(
         [
             mo.md("### 3 · Phold"),
@@ -365,7 +365,7 @@ def _(mo):
         label="Phynteny output directory",
     )
     force_phynteny = mo.ui.switch(value=False, label="Force overwrite (-f)")
-    phynteny_button = mo.ui.run_button(label="Run Phynteny", kind="primary")
+    phynteny_button = mo.ui.run_button(label="Run Phynteny", kind="info")
     mo.vstack(
         [
             mo.md("### 4 · Phynteny"),
