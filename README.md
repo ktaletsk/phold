@@ -68,6 +68,16 @@ If you don't want to install `phold` locally, you can run it without any code us
   <img src="img/Pharokka_Phold_Phynteny.png" alt="pharokka plus phold plus phynteny" height=1200>
 </p>
 
+# Run locally in a marimo + pixi sandbox
+
+You can also run the same `pharokka` + `phold` + `phynteny` workflow locally, without Google Colab and without creating a conda environment: this repository ships a [marimo](https://marimo.io) notebook, [`run_pharokka_and_phold_and_phynteny_marimo.py`](run_pharokka_and_phold_and_phynteny_marimo.py), that runs in a [pixi sandbox](https://marimo.io/blog/pixi-sandboxes) with every dependency recorded inside the notebook file. With [pixi](https://pixi.prefix.dev/) installed:
+
+```bash
+pixi exec marimo edit --sandbox=pixi run_pharokka_and_phold_and_phynteny_marimo.py
+```
+
+No GPU is required (ProstT5 and Foldseek run on CPU), the reference databases are downloaded with a button on first use, and an example phage genome is fetched so it runs out of the box. See the [marimo + pixi documentation page](docs/marimo.md) for details.
+
 # Phold plot Wasm App
 
 * We recommending running the web app to generate `phold plot` genomic maps using WebAssembly (Wasm) in your broswer  - no data ever leaves your machine!
@@ -88,6 +98,7 @@ If you don't want to install `phold` locally, you can run it without any code us
 - [phold - Phage Annotation using Protein Structures](#phold---phage-annotation-using-protein-structures)
 - [Tutorial](#tutorial)
 - [Google Colab Notebooks](#google-colab-notebooks)
+- [Run locally in a marimo + pixi sandbox](#run-locally-in-a-marimo--pixi-sandbox)
 - [Phold plot Wasm App](#phold-plot-wasm-app)
 - [Recent Updates](#recent-updates)
   - [v1.2.0 Update (8 January 2026)](#v120-update-8-january-2026)

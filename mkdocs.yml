@@ -19,6 +19,7 @@ nav:
       - Install (Intel XPU): install_intel_xpu.md
       - Usage: run.md
       - Output: output.md
+      - marimo + pixi notebook: marimo.md
     - TUTORIAL:
       - Tutorial: tutorial.md
 

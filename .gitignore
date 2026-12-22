@@ -121,3 +121,15 @@ ENV/
 .DS_Store
 */.DS_Store
 */*/.DS_Store
+
+# marimo + pixi sandbox notebook runtime data (run_pharokka_and_phold_and_phynteny_marimo.py)
+/pharokka_db/
+/phold_db/
+/phynteny_models/
+/output_pharokka*/
+/output_phold*/
+/output_phynteny*/
+/output_pharokka.zip
+/output_phold.zip
+/output_phynteny.zip
+/lambda_phage.fasta
