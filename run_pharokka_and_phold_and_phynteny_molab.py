@@ -203,53 +203,76 @@ def _(Path, urllib):
 @app.cell
 def _(Path, ensure_conda_on_path, run_cmd):
     # Cell 3 of the original: "Download pharokka phold databases" (10-20 minutes)
-    # Amendments: per-database sentinel flags (the original re-downloaded everything
-    # on every re-run); and phynteny's installer is replaced by an equivalent
-    # download+verify+extract (its downloader crashes on responses without a
-    # content-length header, which Zenodo now sends).
+    # Amendment: molab sandboxes can interrupt long-running cells (SIGINTs
+    # from session management land mid-download). Downloads therefore run
+    # detached from the notebook process (setsid: their own process group,
+    # immune to kernel interrupts); this cell launches them if needed and
+    # waits for the completion flags. If the cell is interrupted, run it
+    # again — the detached downloads keep going, completed segments are
+    # skipped, and the cell resumes waiting.
+
+    import time
 
     ensure_conda_on_path()
 
-    if Path("PHAROKKA_DB_READY").exists():
-        print("pharokka database already downloaded")
+    _DBS_SCRIPT = Path("/marimo/download_dbs.sh")
+
+    _DBS_BODY = "#!/bin/bash\n" \
+        "set -e\n" \
+        'export PATH="/marimo/env/.pixi/envs/default/lib/jvm/bin:/marimo/env/.pixi/envs/default/bin:$PATH"\n' \
+        "unset PYTHONSAFEPATH\n" \
+        "cd /marimo\n" \
+        "if [ ! -f PHAROKKA_DB_READY ]; then\n" \
+        "    install_databases.py -o pharokka_db > dbs.log 2>&1\n" \
+        "    touch PHAROKKA_DB_READY\n" \
+        "fi\n" \
+        "if [ ! -f PHOLD_DB_READY ]; then\n" \
+        "    phold install -d phold_db -t 8 >> dbs.log 2>&1\n" \
+        "    touch PHOLD_DB_READY\n" \
+        "fi\n" \
+        "if [ ! -f PHYNTENY_MODELS_READY ]; then\n" \
+        "    curl -fL --retry 3 -o phynteny_models.tar.gz https://zenodo.org/records/17336733/files/phynteny_transformer_models_2025-06-03.tar.gz >> dbs.log 2>&1\n" \
+        "    md5sum phynteny_models.tar.gz | grep -q 511358aca216d214b5d7ca7a57fe2250\n" \
+        "    mkdir -p phynteny_models/models\n" \
+        "    tar -xzf phynteny_models.tar.gz -C phynteny_models\n" \
+        "    mv phynteny_models/phynteny_transformer_models_2025-06-03/* phynteny_models/models/\n" \
+        "    rmdir phynteny_models/phynteny_transformer_models_2025-06-03\n" \
+        "    rm phynteny_models.tar.gz\n" \
+        "    touch PHYNTENY_MODELS_READY\n" \
+        "fi\n"
+    Path(_DBS_SCRIPT).write_text(_DBS_BODY)
+
+    def _dbs_done() -> bool:
+        return (
+            Path("PHAROKKA_DB_READY").exists()
+            and Path("PHOLD_DB_READY").exists()
+            and Path("PHYNTENY_MODELS_READY").exists()
+        )
+
+    def _dbs_running() -> bool:
+        _probe = subprocess.run(
+            "pgrep -f download_dbs.sh | grep -cv pgrep",
+            shell=True,
+            capture_output=True,
+            text=True,
+            env={"PATH": "/usr/bin:/bin"},
+        )
+        return int(_probe.stdout.strip() or 0) > 0
+
+    run_cmd(f"setsid bash {_DBS_SCRIPT} > /dev/null 2>&1 < /dev/null & echo downloader detached")
+    print("databases downloading in the background; waiting for completion")
+
+    for _poll in range(240):  # up to 60 minutes
+        if _dbs_done():
+            print("databases ready")
+            break
+        if not _dbs_running() and not _dbs_done():
+            print("downloader exited early — relaunching")
+            run_cmd(f"setsid bash {_DBS_SCRIPT} > /dev/null 2>&1 < /dev/null & echo relaunched")
+        time.sleep(15)
     else:
-        print("Downloading pharokka database. This will take a few minutes. Please be patient :)")
-        if run_cmd("install_databases.py -o pharokka_db") != 0:
-            raise RuntimeError("pharokka database download failed")
-        Path("PHAROKKA_DB_READY").touch()
+        raise RuntimeError("databases did not complete in time; run this cell again to resume")
 
-    if Path("PHOLD_DB_READY").exists():
-        print("phold database already downloaded")
-    else:
-        print("Downloading phold database (includes the ProstT5 model). This will take a few minutes. Please be patient :)")
-        if run_cmd("phold install -d phold_db -t 8") != 0:
-            raise RuntimeError("phold database download failed")
-        Path("PHOLD_DB_READY").touch()
-
-    if Path("PHYNTENY_MODELS_READY").exists():
-        print("phynteny models already downloaded")
-    else:
-        print("Downloading phynteny models. This will take a few minutes. Please be patient :)")
-        if run_cmd(
-            "curl -fL --retry 3 -o phynteny_models.tar.gz "
-            "https://zenodo.org/records/17336733/files/phynteny_transformer_models_2025-06-03.tar.gz"
-        ) != 0:
-            raise RuntimeError("phynteny tarball download failed")
-        if run_cmd("md5sum phynteny_models.tar.gz | grep -q 511358aca216d214b5d7ca7a57fe2250") != 0:
-            raise RuntimeError("phynteny tarball md5 mismatch")
-        if run_cmd(
-            "mkdir -p phynteny_models/models && tar -xzf phynteny_models.tar.gz -C phynteny_models && "
-            "mv phynteny_models/phynteny_transformer_models_2025-06-03/* phynteny_models/models/ && "
-            "rmdir phynteny_models/phynteny_transformer_models_2025-06-03 && rm phynteny_models.tar.gz"
-        ) != 0:
-            raise RuntimeError("phynteny extraction failed")
-        Path("PHYNTENY_MODELS_READY").touch()
-
-    print("databases ready")
-
-
-@app.cell
-def _(Path, ensure_conda_on_path, os, run_cmd, zipfile):
     # Cell 4 of the original: "Run Pharokka" (Colab #@param defaults become constants)
 
     INPUT_FILE = "lambda_phage.fasta"
