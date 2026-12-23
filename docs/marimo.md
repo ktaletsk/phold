@@ -163,3 +163,31 @@ where the batched ProstT5 forward passes and the Foldseek GPU prefilter
 against the 1.36M-structure database pay off. The reference databases and
 settings are identical on both.
 
+
+## The imperative variant: everything in the browser (no pixi required)
+
+For platforms without pixi sandbox support — or when students must run everything
+in the browser with nothing installed locally — the original Colab recipe also
+reproduces as a marimo notebook with imperative setup cells:
+
+[`run_pharokka_and_phold_and_phynteny_molab.py`](../run_pharokka_and_phold_and_pynteny_molab.py)
+(experimentally validated on a molab CPU sandbox; the same file works in any
+marimo editor). It keeps the original's shape — install cells, database download
+cell, three run cells — with these documented amendments:
+
+- pixi replaces miniforge+conda inside the setup cells (the same bioconda stack
+  solves in ~3 minutes instead of conda's slow/failing solves)
+- 2026 pins applied upfront: `mmseqs2==18.8cc5c` (pharokka's hardcoded version
+  check crashes on v20) and `transformers<5` (v5 breaks ProstT5's tokenizer)
+- a `PYTHONSAFEPATH` note: molab kernels export `PYTHONSAFEPATH=1`, which breaks
+  pharokka's bin-script sibling imports; the notebook's `run_cmd` unsets it for
+  child processes
+- phynteny's broken downloader (`install_models` crashes on responses without a
+  `content-length` header) is replaced by an equivalent curl + MD5 + extract
+- **phold CPU x86 hotfix**: phold runs ProstT5 in half-precision, which x86 CPUs
+  without AVX512-FP16 emulate ~600x slower than fp32. On `x86_64` the notebook
+  patches phold to upcast to full precision. (Apple Silicon runs fp16 natively
+  and needs no patch.)
+
+Resumability notes: every setup/download step is guarded by a marker file, so
+interruptions re-run cheaply.
