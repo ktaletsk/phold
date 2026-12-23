@@ -191,3 +191,10 @@ cell, three run cells — with these documented amendments:
 
 Resumability notes: every setup/download step is guarded by a marker file, so
 interruptions re-run cheaply.
+
+**x86 CPU laptops:** all three marimo notebooks now guard against phold's
+half-precision ProstT5 on `x86_64` CPUs without AVX512-FP16, where fp16 is
+emulated ~600x slower than fp32 and a minutes-long annotation becomes hours.
+The declarative notebooks patch phold at phold-run time (no-op on GPUs and
+Apple Silicon); the molab variant does it in a setup cell. Measured on a molab
+CPU sandbox: 31s vs 0.05s for twenty small matmuls.

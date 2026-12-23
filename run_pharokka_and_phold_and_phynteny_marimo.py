@@ -601,6 +601,65 @@ def _(
         return gbk
 
 
+    def _ensure_phold_fp32_on_x86() -> None:
+        """ProstT5 runs in half-precision, which x86 CPUs without
+        AVX512-FP16 emulate ~600x slower than fp32 (measured: 31s vs 0.05s
+        for twenty small matmuls), turning a minutes-long phold run into
+        hours. Apple Silicon runs fp16 natively and GPUs are unaffected.
+        On an x86_64 CPU-only host, patch phold's installed predict_3Di to
+        upcast the models to full precision instead.
+        """
+        import platform as _plat
+
+        if _plat.machine() != "x86_64":
+            return
+        try:
+            import torch as _torch
+
+            if _torch.cuda.is_available():
+                return  # GPU runs fp16 natively; no patch needed
+        except Exception:
+            pass  # torch unavailable in kernel? apply the patch anyway
+        import sys as _sys
+
+        _cands = list(
+            Path(_sys.prefix).glob(
+                "lib/python3*/site-packages/phold/features/predict_3Di.py"
+            )
+        )
+        if not _cands:
+            return
+        _p3d = _cands[0]
+        _pristine = (
+            "    if half_precision:\n"
+            "        model = model.half()\n"
+            "        predictor = predictor.half()\n"
+            '        logger.info("Using models in half-precision")'
+        )
+        _working = (
+            "    if half_precision:\n"
+            "        import platform as _plat\n"
+            '        if _plat.machine() == "x86_64":\n'
+            "            model = model.float()\n"
+            "            predictor = predictor.float()\n"
+            '            logger.info("Using models in full-precision (x86 fp16 is emulated)")\n'
+            "        else:\n"
+            "            model = model.half()\n"
+            "            predictor = predictor.half()\n"
+            '            logger.info("Using models in half-precision")'
+        )
+        _src = _p3d.read_text()
+        if "x86 fp16 is emulated" in _src:
+            return  # already patched
+        if _pristine not in _src:
+            raise RuntimeError(
+                "phold's half-precision block not found to patch — "
+                "check your phold installation."
+            )
+        _p3d.write_text(_src.replace(_pristine, _working))
+        print("phold patched: ProstT5 will use fp32 on this x86 CPU (fp16 is emulated)")
+
+
     def run_phold(
         pharokka_gbk: Path,
         out_dir: str,
@@ -610,6 +669,7 @@ def _(
         force: bool = True,
     ) -> Path:
         """Run phold on a GenBank file annotated by pharokka."""
+        _ensure_phold_fp32_on_x86()
         if not phold_db_ready():
             raise RuntimeError(
                 f"phold database not found in '{phold_db}'. "
